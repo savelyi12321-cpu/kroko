@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Крокодил для семьи</title>
+<style>
+:root{color-scheme:light dark;--bg:#dff0df;--ink:#12351f;--card:#fff;--act:#1d7a3c;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#0f2418;--ink:#e4f4e4;--card:#1a3826;--act:#8fdc72;--on:#0f2418}}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.4 system-ui,sans-serif;text-align:center}
+main{max-width:420px;margin:auto;padding:24px 16px}
+h1{font-size:2.2rem;margin:0 0 16px}
+.card{background:var(--card);border-radius:28px 28px 8px 8px;border-bottom:10px dashed var(--bg);padding:32px 16px;min-height:120px}
+.word{font-size:2.4rem;font-weight:800;overflow-wrap:anywhere}
+input,button{font:inherit;width:100%;box-sizing:border-box;margin-top:12px;padding:16px;border-radius:14px;border:2px solid var(--act)}
+input{background:var(--card);color:var(--ink)}
+button{background:var(--act);color:var(--on);font-weight:700}
+button.alt{background:transparent;color:var(--ink)}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>🐊 Крокодил</h1>
+<form id="login">
+  <input id="name" placeholder="Ваше имя" maxlength="20" required>
+  <input id="code" placeholder="Код семьи (у всех одинаковый)" pattern="[A-Za-z0-9А-Яа-яЁё]{3,20}" title="3–20 букв или цифр без пробелов" required>
+  <button>Войти в игру</button>
+</form>
+<section id="game" hidden>
+  <div class="card" aria-live="polite"><div id="text">Подключаюсь…</div><div id="word" class="word"></div></div>
+  <button id="take" hidden>Я показываю</button>
+  <button id="done" hidden>Угадали</button>
+  <button id="skip" class="alt" hidden>Другое слово</button>
+  <button id="free" class="alt" hidden>Освободить ход</button>
+  <p id="left"></p>
+  <button id="reset" class="alt" hidden>Начать слова заново</button>
+</section>
+</main>
+<script>
+// Сюда вставить адрес вашей базы Firebase (без / в конце)
+const DB_URL = "https://eto-krokodil-default-rtdb.europe-west1.firebasedatabase.app";
+
+const WORDS = "гидроэлектростанция асфальтоукладчик экскаватор бетономешалка снегоуборщик комбайн эвакуатор мусоровоз фуникулёр эскалатор подводная_лодка воздушный_шар дельтаплан катамаран луноход телескоп микроскоп перфоратор бензопила отбойный_молоток огнетушитель металлоискатель мясорубка кофемолка соковыжималка швейная_машинка катапульта гильотина водяная_мельница маяк нефтяная_вышка американские_горки чёртово_колесо тренажёр парашют акваланг воздушный_гимнаст дрессировщик заклинатель_змей укротитель_тигров акушер стоматолог хирург массажист археолог водолаз альпинист парашютист спелеолог дирижёр скульптор гипнотизёр таможенник автоинспектор телеведущий диктор переводчик_жестов кондуктор коллектор пчеловод дегустатор трубочист кузнец сталевар каскадёр промоутер блогер сомелье фехтовальщик штангист фигурист сноубордист серфингист синхронное_плавание кёрлинг бобслей прыжки_с_шестом армрестлинг бессонница икота щекотка изжога радикулит аллергия дежавю невесомость землетрясение цунами извержение_вулкана эволюция фотосинтез гравитация эхо мираж лунатизм клаустрофобия склероз ревность совесть вдохновение инфляция ипотека пробка_на_дороге конец_света искусственный_интеллект машина_времени чёрная_дыра сила_воли ёжик росомаха утконос ленивец сурикат капибара муравьед дикобраз богомол каракатица хамелеон скунс броненосец павиан Дэдпул Соколиный_глаз Человек-паук Халк Тор Локи Железный_человек Капитан_Америка Чёрная_вдова Доктор_Стрэндж Человек-муравей Танос Грут Бэтмен Джокер Чебурашка Шрек Баба-яга Кощей_Бессмертный Змей_Горыныч Колобок Буратино Карлсон Шерлок_Холмс Дракула Франкенштейн зомби мумия русалка кентавр минотавр домовой вантуз холодец чупакабра йети Дед_Мороз Снегурочка гирлянда хлопушка бенгальский_огонь фейерверк оливье бой_курантов упряжка_оленей ёлочная_игрушка селёдка_под_шубой гололёд моржевание ледяная_горка карнавальный_костюм письмо_Деду_Морозу обращение_президента Щелкунчик Гринч".split(" ").map(w => w.replace(/_/g, " "));
+
+const $ = id => document.getElementById(id);
+let me, url, state = {}, busy = false;
+const myId = localStorage.getItem("croc-id") || Math.random().toString(36).slice(2);
+localStorage.setItem("croc-id", myId);
+$("name").value = localStorage.getItem("croc-name") || "";
+$("code").value = localStorage.getItem("croc-code") || "";
+
+$("login").onsubmit = e => {
+  e.preventDefault();
+  me = $("name").value.trim();
+  const code = $("code").value.toLowerCase();
+  localStorage.setItem("croc-name", me);
+  localStorage.setItem("croc-code", code);
+  url = `${DB_URL}/rooms/${encodeURIComponent(code)}.json`;
+  $("login").hidden = true;
+  $("game").hidden = false;
+  const stream = new EventSource(url);
+  stream.addEventListener("put", load);
+  stream.addEventListener("patch", load);
+  stream.onerror = () => { $("text").textContent = "Нет связи. Проверьте интернет и адрес базы."; };
+  load();
+};
+
+async function load() {
+  try {
+    const r = await fetch(url, {cache: "no-store"});
+    if (!r.ok) throw 0;
+    state = await r.json() || {};
+    show();
+  } catch { $("text").textContent = "Не получается открыть базу. Проверьте адрес и правила."; }
+}
+
+// Изменение комнаты: если кто-то успел раньше, пробуем ещё раз
+async function change(fn) {
+  if (busy) return;
+  busy = true;
+  try {
+    for (let i = 0; i < 5; i++) {
+      const r = await fetch(url, {headers: {"X-Firebase-ETag": "true"}, cache: "no-store"});
+      if (!r.ok) throw 0;
+      const room = await r.json() || {};
+      if (fn(room) === false) break;
+      const w = await fetch(url, {method: "PUT", headers: {"if-match": r.headers.get("ETag")}, body: JSON.stringify(room)});
+      if (w.ok) break;
+    }
+  } catch { alert("Не получилось, попробуйте ещё раз."); }
+  busy = false;
+  load();
+}
+
+function deal(room) {
+  room.used = room.used || {};
+  const free = WORDS.filter(w => !room.used[w]);
+  if (!free.length) { delete room.cur; return; }
+  const word = free[Math.floor(Math.random() * free.length)];
+  room.used[word] = true;
+  room.cur = {id: myId, name: me, word};
+}
+
+function show() {
+  const cur = state.cur, mine = cur && cur.id === myId;
+  const left = WORDS.filter(w => !(state.used || {})[w]).length;
+  $("text").textContent = mine ? "Покажите без слов:" : cur ? `Показывает ${cur.name}. Угадывайте!` : left ? "Кто показывает?" : "Все слова сыграны.";
+  $("word").textContent = mine ? cur.word : "";
+  $("take").hidden = !!cur || !left;
+  $("done").hidden = $("skip").hidden = !mine;
+  $("free").hidden = !cur || mine;
+  $("left").textContent = `Осталось слов: ${left}`;
+  $("reset").hidden = !!left || !!cur;
+}
+
+$("take").onclick = () => change(room => room.cur ? false : deal(room));
+$("done").onclick = () => change(room => { if (room.cur?.id !== myId) return false; delete room.cur; });
+$("skip").onclick = () => change(room => room.cur?.id !== myId ? false : deal(room));
+$("free").onclick = () => { if (confirm("Забрать ход у игрока?")) change(room => { delete room.cur; }); };
+$("reset").onclick = () => change(room => { delete room.used; delete room.cur; });
+</script>
+</body>
+</html>
