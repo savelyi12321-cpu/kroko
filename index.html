@@ -35,6 +35,7 @@ button.alt{border-color:#ffd24a;box-shadow:0 0 10px #ffd24a;text-shadow:none}
   <button id="skip" class="alt" hidden>Другое слово</button>
   <button id="free" class="alt" hidden>Освободить ход</button>
   <p id="left"></p>
+   <p id="score" style="white-space:pre-line"></p>
   <button id="reset" class="alt" hidden>Начать слова заново</button>
 </section>
 </main>
@@ -112,11 +113,17 @@ function show() {
   $("done").hidden = $("skip").hidden = !mine;
   $("free").hidden = !cur || mine;
   $("left").textContent = `Осталось слов: ${left}`;
-  $("reset").hidden = !!left || !!cur;
+  $("reset").hidden = !!left || !!cur; 
+     $("score").textContent = Object.values(state.score || {}).sort((a, b) => b.points - a.points).map(p => `🏆 ${p.name}: ${p.points}`).join("\n");
 }
 
 $("take").onclick = () => change(room => room.cur ? false : deal(room));
-$("done").onclick = () => change(room => { if (room.cur?.id !== myId) return false; delete room.cur; });
+$("done").onclick = () => change(room => {
+  if (room.cur?.id !== myId) return false;
+  room.score = room.score || {};
+  room.score[myId] = {name: me, points: (room.score[myId]?.points || 0) + 1};
+  delete room.cur;
+});
 $("skip").onclick = () => change(room => room.cur?.id !== myId ? false : deal(room));
 let taps = 0, timer;
 $("free").onclick = () => {
