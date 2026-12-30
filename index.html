@@ -118,7 +118,14 @@ function show() {
 $("take").onclick = () => change(room => room.cur ? false : deal(room));
 $("done").onclick = () => change(room => { if (room.cur?.id !== myId) return false; delete room.cur; });
 $("skip").onclick = () => change(room => room.cur?.id !== myId ? false : deal(room));
-$("free").onclick = () => { if (confirm("Забрать ход у игрока?")) change(room => { delete room.cur; }); };
+let taps = 0, timer;
+$("free").onclick = () => {
+  clearTimeout(timer);
+  taps++;
+  if (taps === 3) { taps = 0; $("free").textContent = "Освободить ход"; change(room => { delete room.cur; }); return; }
+  $("free").textContent = `Нажмите ещё ${3 - taps} раза`;
+  timer = setTimeout(() => { taps = 0; $("free").textContent = "Освободить ход"; }, 3000);
+};
 $("reset").onclick = () => change(room => { delete room.used; delete room.cur; });
 </script>
 </body>
